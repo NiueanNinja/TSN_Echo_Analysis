@@ -1,16 +1,60 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
+from scipy import signal
 import numpy as np
 
 st.title("TSN Echo Analysis ⭐⭐⭐")
 
 st.markdown(
-    "This website was built specifically for Echo Analalysis, please do not upload other files!"
+    "This website was built specifically for Echo Analysis, please do not upload other files!"
 )
 
 std_file = st.file_uploader("Upload Vevo .csv STD file", type=["csv"], accept_multiple_files=True)
 rev_file = st.file_uploader("Upload Vevo .csv REV file", type=["csv"], accept_multiple_files=True)
+
+def align_to_reference(ref_series, target_series, circular=True):
+  """Aligns target_series to ref_series using cross-correlation."""
+  # Drop NaNs for correlation calculation
+  ref_clean = pd.Series(ref_series).dropna().values
+  tar_clean = pd.Series(target_series).dropna().values
+
+  if len(ref_clean) < 2 or len(tar_clean) < 2:
+    return target_series
+
+  # Normalize signals (zero mean, unit variance)
+  ref_std = np.std(ref_clean)
+  tar_std = np.std(tar_clean)
+  if ref_std == 0 or tar_std == 0:
+    return target_series
+
+  ref_norm = (ref_clean - np.mean(ref_clean)) / ref_std
+  tar_norm = (tar_clean - np.mean(tar_clean)) / tar_std
+
+  # Compute cross-correlation and find optimal lag
+  corr = signal.correlate(ref_norm, tar_norm, mode="full")
+  lags = signal.correlation_lags(len(ref_norm), len(tar_norm), mode="full")
+  best_lag = lags[np.argmax(corr)]
+
+  # Apply shift to the valid data
+  if circular:
+    # Wraps the heartbeat cycle around so no data is lost at the edges
+    shifted_clean = np.roll(tar_clean, best_lag)
+  else:
+    # Pads edges with NaN instead of wrapping
+    shifted_clean = np.full_like(tar_clean, np.nan, dtype=float)
+    if best_lag > 0:
+      shifted_clean[best_lag:] = tar_clean[:-best_lag]
+    elif best_lag < 0:
+      shifted_clean[:best_lag] = tar_clean[-best_lag:]
+    else:
+      shifted_clean = tar_clean.copy()
+
+  # Re-insert into original array length (preserving trailing NaNs if any)
+  result = np.full_like(target_series, np.nan, dtype=float)
+  result[: len(shifted_clean)] = shifted_clean
+  return result
+
 
 start_analysis = st.button("Start Analysis")
 
@@ -24,23 +68,35 @@ if start_analysis:
     else:
         ## Reads all the uploaded files
         all_std_data = []
-        all_rev_data = []
+        ref_rad = None
+        ref_long = None
 
         ## Reads all the files in each folder
-        for file in rev_file:
-            revf = pd.read_csv(file, names=range(150), engine='python', skip_blank_lines=False)
+    align_phases = st.checkbox("Auto-align strain phases", value=True)
 
-        for file in std_file:
-            stdf = pd.read_csv(file, names=range(150), engine='python', skip_blank_lines=False)
+    for i, file in enumerate(std_file):
+      stdf = pd.read_csv(file, names=range(150), engine="python", skip_blank_lines=False)
+      
+      findtime_std = pd.to_numeric(stdf.iloc[100, 1:101], errors="coerce").values
+      findrad_std = pd.to_numeric(stdf.iloc[287, 1:101], errors="coerce").values
+      findlong_std = pd.to_numeric(stdf.iloc[300, 1:101], errors="coerce").values
+
+      if i == 0:
+        # First file becomes the reference baseline
+        ref_rad = findrad_std
+        ref_long = findlong_std
+      elif align_phases:
+        # Align subsequent files independently for Radial and Longitudinal
+        findrad_std = align_to_reference(ref_rad, findrad_std, circular=True)
+        findlong_std = align_to_reference(ref_long, findlong_std, circular=True)
         
-        ## Checks longitudinal strain of one image but I want to make it do multiple 
-            findtime_std=pd.to_numeric (stdf.iloc[100 , 1:101], errors="coerce")
-            findrad_std= pd.to_numeric(stdf.iloc[287 , 1:101], errors="coerce")
-            findlong_std= pd.to_numeric(stdf.iloc[300 , 1:101], errors="coerce")
-
-        ## Finds all the data points and put into one place
-            file_df = pd.DataFrame({"Time": findtime_std.values, "Radial Strain": findrad_std.values, "Longitudinal Strain": findlong_std.values, "File": file.name})
-            all_std_data.append(file_df)
+        file_df = pd.DataFrame({
+          "Time": findtime_std,
+          "Radial Strain": findrad_std,
+          "Longitudinal Strain": findlong_std,
+          "File": file.name,
+        })
+        all_std_data.append(file_df)
 
         combined_std_df = pd.concat(all_std_data, ignore_index=True)
 
@@ -133,23 +189,4 @@ if start_analysis:
         st.text("")
         st.text("")
         st.subheader("[secret.com](https://www.youtube.com/watch?v=dQw4w9WgXcQ)")
-
-
-
-
-
-
-
-        
-
-
-
-
-
-        
-        
-
-
-
-
 
