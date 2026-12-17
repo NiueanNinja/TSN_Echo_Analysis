@@ -65,31 +65,39 @@ if start_analysis:
         st.warning("Please upload Vevo .csv STD")
     elif not rev_file:
         st.warning("Please upload Vevo .csv REV")
-    else:
-        ## Reads all the uploaded files
+    else: 
         all_std_data = []
-        ref_rad = None
+
+        ref_time = None
+        ref_rad = None 
         ref_long = None
 
-        ## Reads all the files in each folder
-    align_phases = st.checkbox("Auto-align strain phases", value=True)
+        align_phases = st.checkbox("Auto-align strain phases", value=True)
 
-    for i, file in enumerate(std_file):
-      stdf = pd.read_csv(file, names=range(150), engine="python", skip_blank_lines=False)
-      
-      findtime_std = pd.to_numeric(stdf.iloc[100, 1:101], errors="coerce").values
-      findrad_std = pd.to_numeric(stdf.iloc[287, 1:101], errors="coerce").values
-      findlong_std = pd.to_numeric(stdf.iloc[300, 1:101], errors="coerce").values
+        if len(std_file) < 2 and align_phases:
+            st.info("Upload 2 or more STD files to see the curves auto-align to the " " first file.")
 
-      if i == 0:
-        # First file becomes the reference baseline
-        ref_rad = findrad_std
-        ref_long = findlong_std
-      elif align_phases:
-        # Align subsequent files independently for Radial and Longitudinal
-        findrad_std = align_to_reference(ref_rad, findrad_std, circular=True)
-        findlong_std = align_to_reference(ref_long, findlong_std, circular=True)
-        
+        for i, file in enumerate(std_file):
+            file.seek(0)
+            stdf = pd.read_csv(file, names=range(150), engine="python", skip_blank_lines=False)
+            findtime_std = pd.to_numeric(stdf.iloc[100, 1:101], errors="coerce").values
+            findrad_std = pd.to_numeric(stdf.iloc[287, 1:101], errors="coerce").values
+            findlong_std = pd.to_numeric(stdf.iloc[300, 1:101], errors="coerce").values
+
+        if i == 0:
+            # File 1 sets the baseline separately for Radial and Longitudinal
+            ref_time = findtime_std
+            ref_rad = findrad_std
+            ref_long = findlong_std
+        elif align_phases:
+            # Graph 1: Align this file's Radial curve to File 1's Radial curve
+            findrad_std = align_to_reference(ref_rad, findrad_std, circular=True)
+            # Graph 2: Independently align this file's Longitudinal curve to File 1's Longitudinal curve
+            findlong_std = align_to_reference(ref_long, findlong_std, circular=True)
+
+            # Snap to File 1's Time axis so the shifted peaks line up horizontally
+            findtime_std = ref_time
+
         file_df = pd.DataFrame({
           "Time": findtime_std,
           "Radial Strain": findrad_std,
@@ -98,95 +106,95 @@ if start_analysis:
         })
         all_std_data.append(file_df)
 
-        combined_std_df = pd.concat(all_std_data, ignore_index=True)
+    combined_std_df = pd.concat(all_std_data, ignore_index=True)
 
-        fig_rad = px.line(combined_std_df, x="Time", y="Radial Strain", title='Radial Strain Rate', color='File')
-        fig_long = px.line(combined_std_df, x="Time", y="Longitudinal Strain", title='Longitudinal Strain Rate', color='File')
+    fig_rad = px.line(combined_std_df, x="Time", y="Radial Strain", title='Radial Strain Rate', color='File')
+    fig_long = px.line(combined_std_df, x="Time", y="Longitudinal Strain", title='Longitudinal Strain Rate', color='File')
 
-        st.plotly_chart(fig_rad)
-        st.plotly_chart(fig_long)
-
-
-        ## Find data and put it on here as well
-
-        all_analysis_data = []
-
-        for std_file_item, rev_file_item in zip(std_file, rev_file):
-
-            std_file_item.seek(0)
-            stdf = pd.read_csv( std_file_item, names=range(150), engine="python", skip_blank_lines=False)
-
-            rev_file_item.seek(0)
-            revf = pd.read_csv( rev_file_item, names=range(150), engine="python", skip_blank_lines=False)
+    st.plotly_chart(fig_rad)
+    st.plotly_chart(fig_long)
 
 
-            smv_std_rad = pd.to_numeric (stdf.iloc[24 , 7], errors="coerce")
-            dis_std_rad = pd.to_numeric (stdf.iloc[32 , 7], errors="coerce")
-            strain_std_rad = pd.to_numeric (stdf.iloc[40 , 7], errors="coerce")
-            smsr_std_rad = pd.to_numeric (stdf.iloc[48 , 7], errors="coerce")
-            smv_std_long = pd.to_numeric (stdf.iloc[57 , 7], errors="coerce")
-            dis_std_long = pd.to_numeric (stdf.iloc[65 , 7], errors="coerce")
-            strain_std_long = pd.to_numeric (stdf.iloc[73 , 7], errors="coerce")
-            smsr_std_long = pd.to_numeric (stdf.iloc[81 , 7], errors="coerce")
+     ## Find data and put it on here as well
+
+    all_analysis_data = []
+
+    for std_file_item, rev_file_item in zip(std_file, rev_file):
+
+        std_file_item.seek(0)
+        stdf = pd.read_csv( std_file_item, names=range(150), engine="python", skip_blank_lines=False)
+
+        rev_file_item.seek(0)
+        revf = pd.read_csv( rev_file_item, names=range(150), engine="python", skip_blank_lines=False)
+
+
+        smv_std_rad = pd.to_numeric (stdf.iloc[24 , 7], errors="coerce")
+        dis_std_rad = pd.to_numeric (stdf.iloc[32 , 7], errors="coerce")
+        strain_std_rad = pd.to_numeric (stdf.iloc[40 , 7], errors="coerce")
+        smsr_std_rad = pd.to_numeric (stdf.iloc[48 , 7], errors="coerce")
+        smv_std_long = pd.to_numeric (stdf.iloc[57 , 7], errors="coerce")
+        dis_std_long = pd.to_numeric (stdf.iloc[65 , 7], errors="coerce")
+        strain_std_long = pd.to_numeric (stdf.iloc[73 , 7], errors="coerce")
+        smsr_std_long = pd.to_numeric (stdf.iloc[81 , 7], errors="coerce")
             
 
-            dmv_rev_rad = pd.to_numeric (revf.iloc[24 , 7], errors="coerce")
-            dmsr_rev_rad = pd.to_numeric (revf.iloc[48 , 7], errors="coerce")
-            dmv_rev_long = pd.to_numeric (revf.iloc[57 , 7], errors="coerce")
-            dmsr_rev_long = pd.to_numeric (revf.iloc[81 , 7], errors="coerce")
+        dmv_rev_rad = pd.to_numeric (revf.iloc[24 , 7], errors="coerce")
+        dmsr_rev_rad = pd.to_numeric (revf.iloc[48 , 7], errors="coerce")
+        dmv_rev_long = pd.to_numeric (revf.iloc[57 , 7], errors="coerce")
+        dmsr_rev_long = pd.to_numeric (revf.iloc[81 , 7], errors="coerce")
 
-            file_all_df = pd.DataFrame([{ "SMV STD Radial": smv_std_rad, "DIS STD Radial": dis_std_rad, "Strain STD Radial": strain_std_rad, "SMSR STD Radial": smsr_std_rad, "SMV STD Longitudinal": smv_std_long, "DIS STD Longitudinal": dis_std_long, "Strain STD Longitudinal": strain_std_long, "SMSR STD Longitudinal": smsr_std_long, "DMV REV Radial": dmv_rev_rad, "DMSR REV Radial": dmsr_rev_rad, "DMV REV Longitudinal": dmv_rev_long, "DMSR REV Longitudinal": dmsr_rev_long, "File": std_file_item.name }])
-            all_analysis_data.append(file_all_df)
+        file_all_df = pd.DataFrame([{ "SMV STD Radial": smv_std_rad, "DIS STD Radial": dis_std_rad, "Strain STD Radial": strain_std_rad, "SMSR STD Radial": smsr_std_rad, "SMV STD Longitudinal": smv_std_long, "DIS STD Longitudinal": dis_std_long, "Strain STD Longitudinal": strain_std_long, "SMSR STD Longitudinal": smsr_std_long, "DMV REV Radial": dmv_rev_rad, "DMSR REV Radial": dmsr_rev_rad, "DMV REV Longitudinal": dmv_rev_long, "DMSR REV Longitudinal": dmsr_rev_long, "File": std_file_item.name }])
+        all_analysis_data.append(file_all_df)
 
-        combined_df = pd.concat(all_analysis_data, ignore_index=True)
+    combined_df = pd.concat(all_analysis_data, ignore_index=True)
 
-        melted_df = combined_df.melt(id_vars=["File"], var_name="Metric", value_name="Value")
+    melted_df = combined_df.melt(id_vars=["File"], var_name="Metric", value_name="Value")
 
-        fig_strain_analysis = px.line(melted_df,x="Metric",y="Value", title="Echo Analysis Waveform", color="File", markers=True)
-        st.plotly_chart(fig_strain_analysis)
+    fig_strain_analysis = px.line(melted_df,x="Metric",y="Value", title="Echo Analysis Waveform", color="File", markers=True)
+    st.plotly_chart(fig_strain_analysis)
 
 
         ## take out csv data 
-        st.subheader("Echo Analysis Results")
-        st.dataframe(combined_df)
+    st.subheader("Echo Analysis Results")
+    st.dataframe(combined_df)
 
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")                
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.text("")
-        st.subheader("[secret.com](https://www.youtube.com/watch?v=dQw4w9WgXcQ)")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")                
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.text("")
+    st.subheader("[secret.com](https://www.youtube.com/watch?v=dQw4w9WgXcQ)")
 
